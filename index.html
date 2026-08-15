@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Giuthi — Interactive AI Explorer</title>
+<style>
+/* ============================================================
+   CSS — VISUAL STYLING
+   ============================================================
+   In Shisima, we had a simple dark theme. Here we add panels,
+   sliders, and a tree viewer for the AI visualization features.
+   ============================================================ */
+body {
+  font-family: 'Georgia', serif;
+  background: #0f0f1e;
+  color: #eee;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  margin: 0;
+  padding: 10px;
+}
+h1 { color: #e0a040; font-size: 1.8em; margin-bottom: 2px; }
+h2 { color: #e0a040; font-size: 1.2em; margin: 15px 0 8px 0; }
+.subtitle { color: #88c; font-size: 0.85em; margin-bottom: 12px; }
+#main-container {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 1300px;
+}
+#left-panel { display: flex; flex-direction: column; gap: 10px; }
+#right-panel { width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.panel {
+  background: #1a1a2e;
+  border-radius: 10px;
+  padding: 15px;
+  box-shadow: 0 3px 15px rgba(0,0,0,0.4);
+}
+#board-panel { padding: 15px; }
+svg { background: #1a1a2e; border-radius: 8px; }
+#status {
+  font-size: 1.1em; font-weight: bold; text-align: center;
+  margin-bottom: 10px; padding: 8px; border-radius: 6px;
+}
+.status-your-turn { background: #2a2a4e; color: #e0a040; }
+.status-ai-turn { background: #2a2a3e; color: #40b0e0; }
+.status-over { background: #2e2a1a; color: #e0c040; }
+.player-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 10px; border-radius: 6px; margin-bottom: 4px;
+}
+.player-row.active { background: #2a2a4e; }
+.player-dot {
+  width: 16px; height: 16px; border-radius: 50%;
+  display: inline-block; margin-right: 6px; vertical-align: middle;
+}
+.score-display { font-weight: bold; color: #e0a040; }
+label { font-size: 0.85em; color: #88c; display: block; margin-top: 8px; margin-bottom: 3px; }
+select, input[type="range"] {
+  width: 100%; padding: 5px; border-radius: 5px;
+  border: 1px solid #333; background: #0f0f1e; color: #eee; font-size: 0.9em;
+}
+input[type="range"] { padding: 0; }
+button {
+  background: #e0a040; color: #0f0f1e; border: none; padding: 8px 16px;
+  border-radius: 6px; font-size: 0.95em; cursor: pointer; font-weight: bold;
+  width: 100%; margin-top: 6px;
+}
+button:hover { background: #f0b050; }
+button.secondary { background: #3a3a5e; color: #ccc; }
+button.secondary:hover { background: #4a4a6e; }
+.control-row { display: flex; gap: 6px; }
+.control-row button { flex: 1; }
+#log {
+  font-size: 0.8em; color: #88c; max-height: 100px; overflow-y: auto;
+  border-top: 1px solid #2a2a4e; padding-top: 8px; margin-top: 8px;
+}
+#tree-panel { flex-grow: 1; overflow-y: auto; max-height: 500px; }
+#tree-svg { width: 100%; }
+#move-list { max-height: 250px; overflow-y: auto; }
+.move-entry {
+  padding: 6px; border-radius: 4px; margin-bottom: 3px; cursor: pointer;
+  border: 1px solid transparent; font-size: 0.85em;
+}
+.move-entry:hover { background: #2a2a4e; }
+.move-entry.best { border-color: #e0a040; background: #2a2a1e; }
+.move-entry.pruned { opacity: 0.4; }
+.move-score { float: right; font-weight: bold; }
+#heuristic-panel input[type="range"] { width: 60%; vertical-align: middle; }
+.heuristic-value { display: inline-block; width: 40px; text-align: right; color: #e0a040; }
+.slider-label { display: inline-block; width: 120px; font-size: 0.8em; }
+.info-box {
+  background: #0a0a1a; border-radius: 6px; padding: 10px; font-size: 0.82em;
+  color: #99b; margin-top: 8px; line-height: 1.5;
+}
+.info-box strong { color: #e0a040; }
+.tooltip { position: relative; cursor: help; }
+.tooltip:hover::after {
+  content: attr(data-tip); position: absolute; bottom: 120%; left: 50%;
+  transform: translateX(-50%); background: #000; color: #eee; padding: 5px 10px;
+  border-radius: 4px; font-size: 0.75em; white-space: nowrap; z-index: 100;
+}
+.pit-label { font-size: 10px; fill: #446; text-anchor: middle; }
+.seed-count { font-size: 14px; font-weight: bold; fill: #eee; text-anchor: middle; }
+.footer-note { margin-top: 15px; color: #555; font-size: 0.75em; text-align: center; max-width: 800px; }
+</style>
+</head>
+<body>
+
+<h1>Giuthi — Interactive AI Explorer</h1>
+<p class="subtitle">A traditional mancala game of the Kikuyu people of Kenya — now with visible AI decision-making</p>
+
+<div id="main-container">
+
+  <!-- ============ LEFT PANEL: BOARD + CONTROLS ============ -->
+  <div id="left-panel">
+
+    <div class="panel" id="board-panel">
+      <div id="status" class="status-your-turn">Your turn — click a pit with 2+ seeds</div>
+
+      <div class="player-row active" id="p1-row">
+        <span><span class="player-dot" style="background:#e04040;"></span>You (South)</span>
+        <span>Captured: <span class="score-display" id="p1-score">0</span></span>
+      </div>
+
+      <!--
+        The SVG board is generated dynamically by JavaScript.
+        We create a <g> group that JS fills with pit circles.
+        The board layout (top row = Player 2/North, bottom = Player 1/South):
+
+        North (AI):   [N5] [N4] [N3] [N2] [N1] [N0]
+                       ↓ opposite ↓
+        South (You):  [S0] [S1] [S2] [S3] [S4] [S5]
+
+        Sowing goes clockwise or counterclockwise around this loop.
+        Pits are indexed 0..(numPits-1) for each row.
+        The opposite of S[i] is N[i], and vice versa.
+      -->
+      <svg width="540" height="240" id="board-svg">
+        <g id="board-pits"></g>
+        <g id="board-seeds"></g>
+        <g id="board-highlights"></g>
+        <g id="board-arrows"></g>
+      </svg>
+
+      <div class="player-row" id="p2-row">
+        <span><span class="player-dot" style="background:#40b0e0;"></span>Computer (North)</span>
+        <span>Captured: <span class="score-display" id="p2-score">0</span></span>
+      </div>
+
+      <div class="control-row">
+        <button id="new-game-btn">New Game</button>
+        <button id="undo-btn" class="secondary">Undo</button>
+      </div>
+    </div>
+
+    <div class="panel" id="settings-panel">
+      <h2>Game Settings</h2>
+
+      <label for="board-size">Board Size (pits per row): <span id="size-display">6</span></label>
+      <input type="range" id="board-size" min="4" max="10" value="6" step="1">
+
+      <label for="seeds-per-pit">Seeds per Pit: <span id="seeds-display">4</span></label>
+      <input type="range" id="seeds-per-pit" min="3" max="9" value="4" step="1">
+
+      <label for="ai-depth">AI Search Depth: <span id="depth-display">4</span></label>
+      <input type="range" id="ai-depth" min="1" max="7" value="4" step="1">
+
+      <div class="info-box" id="tree-size-info">
+        <strong>Estimated tree size:</strong> <span id="tree-size">~256</span> positions<br>
+        <strong>Branching factor:</strong> ~<span id="branch-factor">4</span> moves per turn
+      </div>
+    </div>
+
+    <div class="panel" id="heuristic-panel">
+      <h2>AI Evaluation Weights
+        <span class="tooltip" data-tip="The AI scores each position using these factors. Change them to see how the AI's strategy changes!">ⓘ</span>
+      </h2>
+      <div>
+        <span class="slider-label">Seeds captured:</span>
+        <input type="range" id="w-capture" min="0" max="10" value="5" step="1" style="width:55%">
+        <span class="heuristic-value" id="w-capture-val">5</span>
+      </div>
+      <div>
+        <span class="slider-label">Seeds on your side:</span>
+        <input type="range" id="w-position" min="0" max="5" value="1" step="1" style="width:55%">
+        <span class="heuristic-value" id="w-position-val">1</span>
+      </div>
+      <div>
+        <span class="slider-label">Mobility (moves):</span>
+        <input type="range" id="w-mobility" min="0" max="5" value="2" step="1" style="width:55%">
+        <span class="heuristic-value" id="w-mobility-val">2</span>
+      </div>
+      <div>
+        <span class="slider-label">Empty pit penalty:</span>
+        <input type="range" id="w-empty" min="0" max="5" value="1" step="1" style="width:55%">
+        <span class="heuristic-value" id="w-empty-val">1</span>
+      </div>
+    </div>
+
+  </div><!-- /left-panel -->
+
+  <!-- ============ RIGHT PANEL: AI EXPLORER ============ -->
+  <div id="right-panel">
+
+    <div class="panel" id="ai-panel">
+      <h2>AI Move Explorer</h2>
+      <div class="info-box">
+        When it's the AI's turn, every move it considers appears here.
+        Click any move to see the predicted board state. Green = best move,
+        grey = pruned by alpha-beta.
+      </div>
+      <div id="move-list"></div>
+    </div>
+
+    <div class="panel" id="tree-panel">
+      <h2>Game Tree Visualization</h2>
+      <div class="info-box">
+        Each circle is a board position the AI evaluated. Lines connect
+        parent to child moves. <strong style="color:#e0a040;">Gold</strong> = best path,
+        <strong style="color:#666;">grey</strong> = pruned (skipped to save time).
+      </div>
+      <svg id="tree-svg" height="300"></svg>
+    </div>
+
+    <div class="panel" id="log-panel">
+      <h2>Game Log</h2>
+      <div id="log"></div>
+    </div>
+
+  </div><!-- /right-panel -->
+
+</div><!-- /main-container -->
+
+<p class="footer-note">
+  Giuthi ("to place" / "to distribute") is a mancala game of the Kikuyu people of Kenya.
+  First described in 1925, it was played by boys and men while herding cattle.
+  Seeds from the mubuthi tree (Caesalpinia volkensii) or sodom apple berries were used as pieces.
+</p>
+
+<script>
+// ============================================================
+// GIUTHI — INTERACTIVE AI EXPLORER
+// ============================================================
+// This file builds on what you learned in Shisima. New concepts:
+//
+//   1. RELAY SOWING — seeds cascade across the board in one move
+//   2. CAPTURES — steal opponent's seeds by landing in empty pits
+//   3. CONFIGURABLE BOARD — variable size, see how it changes AI
+//   4. AI VISUALIZATION — see the game tree, pruned branches, scores
+//   5. HEURISTIC INSPECTOR — adjust the AI's evaluation function
+//
+// Each section has teaching comments. This is more complex than
+// Shisima, but the same patterns appear: arrays for the board,
+// functions for rules, minimax for AI.
+// ============================================================
+
+
+// --------------------------------------------------
+// SECTION 1: DATA STRUCTURES
+// --------------------------------------------------
+// Giuthi uses two rows of pits. We store them as two arrays:
+//   south[] — Player 1's (human) pits, indexed 0 to numPits-1
+//   north[] — Player 2's (AI) pits, indexed 0 to numPits-1
+//
+// Each element is the number of seeds in that pit.
+//
+// Board layout (6 pits per row example):
+//
+//   North (AI):  [5] [5] [5] [5] [5] [5]    ← indices 0..5
+//                 ↕   ↕   ↕   ↕   ↕   ↕      opposite pairs
+//   South(You):  [5] [5] [5] [5] [5] [5]    ← indices 0..5
+//
+// Sowing direction:
+//   Clockwise (CW):  S0→S1→S2→...→S(n-1)→N(n-1)→...→N0→S0
+//   Counter-CW (CCW): S0→N0→N1→...→N(n-1)→S(n-1)→...→S1→S0
+//
+// The "opposite" of south[i] is north[i], and vice versa.
+
+const PLAYER1 = 'S';  // South (human)
+const PLAYER2 = 'N';  // North (AI)
+
+// Game configuration (adjustable via sliders)
+let config = {
+  numPits: 6,
+  seedsPerPit: 4,
+  aiDepth: 4,
+};
+
+// Heuristic weights (adjustable via sliders)
+let weights = {
+  capture: 5,
+  position: 1,
+  mobility: 2,
+  empty: 1,
+};
+
+// Game state
+let game = null;
+
+// History for undo
+let history = [];
+
+/**
+ * Create a fresh game state.
+ *
+ * A "game state" bundles everything we need to know:
+ *   - south[] and north[] arrays (seed counts per pit)
+ *   - captures for each player
+ *   - whose turn it is
+ *
+ * Bundling these in one object makes it easy to save/restore
+ * (for undo) and to pass to the AI.
+ */
+function createGame() {
+  const n = config.numPits;
+  const s = config.seedsPerPit;
+  return {
+    south: new Array(n).fill(s),  // [s, s, s, ...]
+    north: new Array(n).fill(s),
+    capturedSouth: 0,
+    capturedNorth: 0,
+    turn: PLAYER1,
+    turnCount: 0,
+  };
+}
+
+/**
+ * Make a deep copy of a game state (for AI simulation and undo).
+ * We create new arrays so changes to the copy don't affect the original.
+ */
+function cloneGame(g) {
+  return {
+    south: g.south.slice(),
+    north: g.north.slice(),
+    capturedSouth: g.capturedSouth,
+    capturedNorth: g.capturedNorth,
+    turn: g.turn,
+    turnCount: g.turnCount,
+  };
+}
+
+
+// --------------------------------------------------
+// SECTION 2: SOWING — The Core Mechanic
+// --------------------------------------------------
+// Sowing is the heart of all mancala games. You pick up all seeds
+// from a pit and drop them one-by-one into subsequent pits.
+//
+// In Giuthi, sowing has special rules:
+//   - You can sow CLOCKWISE or COUNTERCLOCKWISE (player chooses)
+//   - If your last seed lands in a NON-EMPTY pit, you pick up
+//     all seeds there and continue sowing in the OPPOSITE direction
+//     (this is called a "relay" or "multi-lap")
+//   - The original pit stays empty (you skip it if you go all the way around)
+//   - Relay sowing continues until the last seed lands in an EMPTY pit
+//
+// The sowing path is a single loop:
+//   CW:  S[0]→S[1]→...→S[n-1]→N[n-1]→N[n-2]→...→N[0]→S[0]→...
+//   CCW: S[0]→N[0]→N[1]→...→N[n-1]→S[n-1]→S[n-2]→...→S[1]→S[0]→...
+//
+// We model this as a flat array of "slots" where each slot knows
+// its row ('S' or 'N') and index. This makes sowing a simple loop.
+
+/**
+ * Build the sowing order for a given direction.
+ * Returns an array of {row, index} slots in the order seeds are dropped.
+ *
+ * @param {number} numPits - Number of pits per row
+ * @param {string} direction - 'CW' or 'CCW'
+ * @returns {Array<{row: string, index: number}>}
+ */
+function buildSowOrder(numPits, direction) {
+  const order = [];
+  if (direction === 'CW') {
+    // South 0→(n-1), then North (n-1)→0
+    for (let i = 0; i < numPits; i++) order.push({ row: 'S', index: i });
+    for (let i = numPits - 1; i >= 0; i--) order.push({ row: 'N', index: i });
+  } else {
+    // North 0→(n-1), then South (n-1)→0  (but starting from South perspective)
+    // CCW: S[0]→N[0]→N[1]→...→N[n-1]→S[n-1]→...→S[1]
+    for (let i = 0; i < numPits; i++) order.push({ row: 'N', index: i });
+    for (let i = numPits - 1; i >= 0; i--) order.push({ row: 'S', index: i });
+  }
+  return order;
+}
+
+/**
+ * Get the pit array reference for a row.
+ */
+function getPitArray(g, row) {
+  return row === 'S' ? g.south : g.north;
+}
+
+/**
+ * Get the opposite slot (for captures): S[i] ↔ N[i]
+ */
+function oppositeSlot(slot) {
+  return { row: slot.row === 'S' ? 'N' : 'S', index: slot.index };
+}
+
+
+// --------------------------------------------------
+// SECTION 3: MOVE EXECUTION — Sow, Relay, Capture
+// --------------------------------------------------
+
+/**
+ * Execute a full move (including all relay sowing and captures).
+ *
+ * A "move" in Giuthi is defined by:
+ *   - Which pit to start from (row + index)
+ *   - Which direction to sow (CW or CCW)
+ *
+ * The function:
+ *   1. Picks up all seeds from the starting pit
+ *   2. Sows them one-by-one around the board
+ *   3. If the last seed lands in a non-empty pit, RELAY: pick up
+ *      those seeds and continue in the opposite direction
+ *   4. When the last seed lands in an empty pit:
+ *      - If on YOUR side and you sowed into enemy territory: CAPTURE
+ *      - Capture the opposite pit's seeds + the last seed
+ *      - Chain capture: if next pit on your side is also empty with
+ *        seeds opposite, capture those too
+ *   5. Returns details about the move for animation and logging
+ *
+ * @param {object} g - Game state (will be modified in place)
+ * @param {string} startRow - 'S' or 'N'
+ * @param {number} startIndex - Pit index
+ * @param {string} direction - 'CW' or 'CCW'
+ * @returns {object} Move result with animation steps and capture info
+ */
+function executeMove(g, startRow, startIndex, direction) {
+  const n = g.south.length;
+  const sowOrder = buildSowOrder(n, direction);
+
+  // Find the starting slot's position in the sow order
+  // We need to start sowing from the NEXT slot after the source pit
+  let startSlotIdx = sowOrder.findIndex(s =>
+    s.row === startRow && s.index === startIndex
+  );
+
+  // The source pit is NOT in the sow order for the first lap if it's
+  // on the starting row. Actually, we need to handle this carefully.
+  // The sow order covers all 2*n pits. We start dropping seeds from
+  // the slot AFTER the source pit.
+
+  let pits = { S: g.south, N: g.north };
+  const sourceKey = startRow + startIndex;
+
+  // Pick up all seeds from the source pit
+  let hand = pits[startRow][startIndex];
+  pits[startRow][startIndex] = 0;
+
+  // Animation steps for visualization
+  const steps = [];
+  let currentDir = direction;
+  let sowedIntoEnemy = false;
+  let totalLaps = 0;
+
+  // Continue sowing until hand is empty
+  while (hand > 0) {
+    totalLaps++;
+
+    // Determine which slots to sow into this lap
+    // Find position of source pit in current direction's order
+    let order = buildSowOrder(n, currentDir);
+    let srcPos = order.findIndex(s => s.row === startRow && s.index === startIndex);
+
+    // Start from the next slot after source
+    let pos = (srcPos + 1) % (2 * n);
+
+    while (hand > 0) {
+      const slot = order[pos];
+      const slotKey = slot.row + slot.index;
+
+      // Skip the source pit (it stays empty during the first lap)
+      // After the first lap, the source pit may receive seeds
+      if (slotKey === sourceKey && totalLaps === 1) {
+        pos = (pos + 1) % (2 * n);
+        continue;
+      }
+
+      // Drop a seed
+      pits[slot.row][slot.index]++;
+      hand--;
+
+      // Track if we sowed into enemy territory
+      const isEnemy = (startRow === 'S' && slot.row === 'N') ||
+                      (startRow === 'N' && slot.row === 'S');
+      if (isEnemy) sowedIntoEnemy = true;
+
+      steps.push({
+        row: slot.row,
+        index: slot.index,
+        lap: totalLaps,
+        direction: currentDir,
+        seedsAfter: pits[slot.row][slot.index],
+      });
+
+      // If hand is empty, check what happened
+      if (hand === 0) {
+        const lastSlot = slot;
+        const lastCount = pits[lastSlot.row][lastSlot.index];
+
+        // Last seed landed in a NON-EMPTY pit → RELAY!
+        // Pick up all seeds and continue in opposite direction
+        if (lastCount > 1) {
+          // The last seed made it non-empty (it was ≥1 before, now ≥2)
+          hand = pits[lastSlot.row][lastSlot.index];
+          pits[lastSlot.row][lastSlot.index] = 0;
+          startRow = lastSlot.row;     // New "source" is this pit
+          startIndex = lastSlot.index;
+          currentDir = currentDir === 'CW' ? 'CCW' : 'CW';  // Reverse direction
+          break;  // Go back to outer while loop with new hand
+        }
+
+        // Last seed landed in an EMPTY pit (count == 1, meaning it was 0 before)
+        // This is the end of the turn. Check for capture.
+        if (lastCount === 1) {
+          // Was it on the player's side?
+          const isMySide = (g.turn === PLAYER1 && lastSlot.row === 'S') ||
+                           (g.turn === PLAYER2 && lastSlot.row === 'N');
+
+          if (isMySide && sowedIntoEnemy) {
+            // CAPTURE! Take seeds from the opposite pit + the last seed
+            return performCaptures(g, lastSlot, steps, sowedIntoEnemy, totalLaps);
+          }
+        }
+      }
+
+      pos = (pos + 1) % (2 * n);
+    }
+  }
+
+  // Hand is empty, no capture
+  return { steps, captured: 0, captureDetails: [], totalLaps };
+}
+
+/**
+ * Perform capture logic including chain captures.
+ *
+ * When the last seed lands in an empty pit on YOUR side, and you
+ * sowed into enemy territory during this move:
+ *   1. Capture the seeds in the opposite pit
+ *   2. Also capture the last seed itself
+ *   3. If the next pit on your side (in sowing direction) is also
+ *      empty AND has seeds opposite, capture those too
+ *   4. Continue the chain until an empty opposite pit stops it
+ *
+ * @param {object} g - Game state
+ * @param {object} lastSlot - Where the last seed landed {row, index}
+ * @param {Array} steps - Animation steps so far
+ * @param {boolean} sowedIntoEnemy - Did we enter enemy territory?
+ * @param {number} totalLaps - How many relay laps occurred
+ * @returns {object} Capture results
+ */
+function performCaptures(g, lastSlot, steps, sowedIntoEnemy, totalLaps) {
+  const captures = [];
+  let totalCaptured = 0;
+
+  // The last seed is captured (it's in the empty pit on our side)
+  // Plus seeds from the opposite pit
+  const myPits = lastSlot.row === 'S' ? g.south : g.north;
+  const enemyPits = lastSlot.row === 'S' ? g.north : g.south;
+  const myRow = lastSlot.row;
+
+  // Start from the landing pit and walk backward (in sowing order)
+  // to find consecutive empty pits on our side with seeds opposite
+  let checkIndex = lastSlot.index;
+
+  // Capture the opposite pit's seeds + the last seed in our pit
+  while (checkIndex >= 0 && checkIndex < myPits.length) {
+    // Is this pit empty on our side? (it should be, except the last seed)
+    if (myPits[checkIndex] === 0 || (checkIndex === lastSlot.index && myPits[checkIndex] === 1)) {
+      // Check if opposite pit has seeds
+      if (enemyPits[checkIndex] > 0) {
+        const captured = enemyPits[checkIndex] + (checkIndex === lastSlot.index ? 1 : 0);
+        enemyPits[checkIndex] = 0;
+        if (checkIndex === lastSlot.index) myPits[checkIndex] = 0;  // Also take the last seed
+
+        // Add to capturer's score
+        if (g.turn === PLAYER1) g.capturedSouth += captured;
+        else g.capturedNorth += captured;
+
+        totalCaptured += captured;
+        captures.push({
+          row: myRow,
+          index: checkIndex,
+          enemySeeds: captured - (checkIndex === lastSlot.index ? 1 : 0),
+          lastSeed: checkIndex === lastSlot.index,
+        });
+      } else {
+        // Opposite pit is empty — stop chain capture
+        break;
+      }
+    } else {
+      // Pit on our side is not empty — stop chain capture
+      break;
+    }
+
+    // Move to the previous pit on our side (chain capture direction)
+    // In Giuthi, the chain follows the direction of sowing.
+    // After landing, we check consecutive pits in the direction we
+    // were sowing. Since sowing was in a specific direction, the
+    // "next" empty pit is the one we passed just before landing.
+    // For simplicity, we walk backward through indices.
+    checkIndex--;
+  }
+
+  return { steps, captured: totalCaptured, captureDetails: captures, totalLaps };
+}
+
+
+// --------------------------------------------------
+// SECTION 4: LEGAL MOVES & GAME OVER
+// --------------------------------------------------
+
+/**
+ * Find all legal moves for the current player.
+ *
+ * Rules:
+ *   - Can only start from a pit with 2+ seeds (singletons can't be played)
+ *   - Can choose CW or CCW direction for each pit
+ *   - So each playable pit generates up to 2 moves
+ *
+ * @param {object} g - Game state
+ * @returns {Array<{row, index, direction}>}
+ */
+function getValidMoves(g) {
+  const moves = [];
+  const playerPits = g.turn === PLAYER1 ? g.south : g.north;
+  const row = g.turn === PLAYER1 ? 'S' : 'N';
+
+  for (let i = 0; i < playerPits.length; i++) {
+    if (playerPits[i] >= 2) {
+      // Can sow in either direction
+      moves.push({ row, index: i, direction: 'CW' });
+      moves.push({ row, index: i, direction: 'CCW' });
+    }
+  }
+
+  return moves;
+}
+
+/**
+ * Check if the game is over.
+ * The game ends when neither player has a legal move.
+ * When a player can't move, they pass. If both can't move, game over.
+ * Remaining singletons go to whoever owns the pit.
+ *
+ * @param {object} g
+ * @returns {boolean}
+ */
+function isGameOver(g) {
+  const southMoves = getValidMoves({ ...g, turn: PLAYER1 });
+  const northMoves = getValidMoves({ ...g, turn: PLAYER2 });
+  return southMoves.length === 0 && northMoves.length === 0;
+}
+
+/**
+ * Get final scores (add remaining singletons to their owner's capture).
+ */
+function getFinalScores(g) {
+  let southTotal = g.capturedSouth;
+  let northTotal = g.capturedNorth;
+  for (let i = 0; i < g.south.length; i++) {
+    southTotal += g.south[i];  // Singletons on south side go to south
+    northTotal += g.north[i];  // Singletons on north side go to north
+  }
+  return { south: southTotal, north: northTotal };
+}
+
+
+// --------------------------------------------------
+// SECTION 5: EVALUATION FUNCTION (HEURISTIC)
+// --------------------------------------------------
+// Unlike Shisima (where the game is small enough to search to the
+// end), Giuthi has a much larger game tree. We can't always search
+// to the end, so we need a HEURISTIC — a function that estimates
+// how good a position is without knowing the final result.
+//
+// The heuristic combines several factors:
+//   1. Seeds captured (most important)
+//   2. Seeds on your side (territory control)
+//   3. Mobility (number of legal moves — more is usually better)
+//   4. Empty pits (vulnerability — empty pits can be captured into)
+//
+// Students can adjust the weights of each factor using the sliders
+// in the UI, then watch how the AI's play style changes!
+
+/**
+ * Evaluate a game state from the AI's perspective (Player 2 / North).
+ * Positive = good for AI, Negative = good for human.
+ *
+ * @param {object} g - Game state
+ * @returns {number} - Score
+ */
+function evaluate(g) {
+  // If the game is over, compute exact final scores
+  if (isGameOver(g)) {
+    const scores = getFinalScores(g);
+    return (scores.north - scores.south) * 10;  // Scale up for clear win/loss
+  }
+
+  // Factor 1: Net captures (AI's captures minus human's captures)
+  const captureDiff = (g.capturedNorth - g.capturedSouth) * weights.capture;
+
+  // Factor 2: Seeds on each side (territory)
+  let southSeeds = 0, northSeeds = 0;
+  for (let i = 0; i < g.south.length; i++) {
+    southSeeds += g.south[i];
+    northSeeds += g.north[i];
+  }
+  const positionDiff = (northSeeds - southSeeds) * weights.position;
+
+  // Factor 3: Mobility (how many moves each player has)
+  const southMobility = countMoves(g, PLAYER1);
+  const northMobility = countMoves(g, PLAYER2);
+  const mobilityDiff = (northMobility - southMobility) * weights.mobility;
+
+  // Factor 4: Empty pit vulnerability
+  // Empty pits on your side are risky (opponent can capture into them)
+  let southEmpty = 0, northEmpty = 0;
+  for (let i = 0; i < g.south.length; i++) {
+    if (g.south[i] === 0) southEmpty++;
+    if (g.north[i] === 0) northEmpty++;
+  }
+  const emptyDiff = (southEmpty - northEmpty) * weights.empty;  // More enemy empties = good for AI
+
+  return captureDiff + positionDiff + mobilityDiff + emptyDiff;
+}
+
+/**
+ * Count legal moves for a player (for mobility evaluation).
+ */
+function countMoves(g, player) {
+  const pits = player === PLAYER1 ? g.south : g.north;
+  let count = 0;
+  for (let i = 0; i < pits.length; i++) {
+    if (pits[i] >= 2) count += 2;  // CW and CCW
+  }
+  return count;
+}
+
+
+// --------------------------------------------------
+// SECTION 6: MINIMAX WITH ALPHA-BETA PRUNING
+// --------------------------------------------------
+// Same algorithm as Shisima, but now with:
+//   - A heuristic evaluation (not just win/loss)
+//   - Tree visualization (we record explored nodes)
+//   - Adjustable search depth
+//
+// We also track the game tree for visualization. Each node we
+// evaluate gets recorded with its score, depth, and whether it
+// was pruned. This data feeds the tree viewer in the UI.
+
+let treeNodes = [];  // Collected during AI search for visualization
+let moveEvaluations = [];  // Top-level move evaluations for the move list
+
+/**
+ * Minimax with alpha-beta pruning and tree recording.
+ *
+ * @param {object} g - Game state
+ * @param {number} depth - Remaining search depth
+ * @param {boolean} isMaximizing - True if AI's turn (maximize)
+ * @param {number} alpha - Best score for maximizer so far
+ * @param {number} beta - Best score for minimizer so far
+ * @param {string} moveLabel - Description of the move that led here
+ * @param {number} nodeDepth - Depth in the tree (for visualization)
+ * @returns {number} - Best score achievable
+ */
+function minimax(g, depth, isMaximizing, alpha, beta, moveLabel, nodeDepth) {
+  const winner = checkTerminal(g);
+
+  // Record this node for tree visualization
+  const nodeId = treeNodes.length;
+  const node = {
+    id: nodeId,
+    label: moveLabel,
+    depth: nodeDepth,
+    score: null,
+    pruned: false,
+    children: [],
+  };
+  treeNodes.push(node);
+
+  // BASE CASE: game over or depth limit reached
+  if (winner !== null || depth === 0) {
+    const score = evaluate(g);
+    node.score = score;
+    return score;
+  }
+
+  const moves = getValidMoves(g);
+
+  // No moves = pass turn
+  if (moves.length === 0) {
+    // Switch turn and continue
+    g.turn = g.turn === PLAYER1 ? PLAYER2 : PLAYER1;
+    const score = minimax(g, depth - 1, !isMaximizing, alpha, beta, 'pass', nodeDepth + 1);
+    g.turn = g.turn === PLAYER1 ? PLAYER2 : PLAYER1;  // Restore
+    node.score = score;
+    return score;
+  }
+
+  if (isMaximizing) {
+    let bestScore = -Infinity;
+    for (const move of moves) {
+      const gCopy = cloneGame(g);
+      gCopy.turn = g.turn;  // Preserve whose turn it is
+      executeMove(gCopy, move.row, move.index, move.direction);
+      gCopy.turn = g.turn === PLAYER1 ? PLAYER2 : PLAYER1;  // Switch turn
+      gCopy.turnCount++;
+
+      const label = `${move.row}${move.index}${move.direction}`;
+      const childScore = minimax(gCopy, depth - 1, false, alpha, beta, label, nodeDepth + 1);
+
+      node.children.push({ id: treeNodes.length - 1, label });
+
+      bestScore = Math.max(bestScore, childScore);
+      alpha = Math.max(alpha, bestScore);
+
+      if (beta <= alpha) {
+        // PRUNED! Mark remaining branches as pruned
+        node.pruned = false;  // This node itself is evaluated
+        break;
+      }
+    }
+    node.score = bestScore;
+    return bestScore;
+  } else {
+    let bestScore = Infinity;
+    for (const move of moves) {
+      const gCopy = cloneGame(g);
+      gCopy.turn = g.turn;
+      executeMove(gCopy, move.row, move.index, move.direction);
+      gCopy.turn = g.turn === PLAYER1 ? PLAYER2 : PLAYER1;
+      gCopy.turnCount++;
+
+      const label = `${move.row}${move.index}${move.direction}`;
+      const childScore = minimax(gCopy, depth - 1, true, alpha, beta, label, nodeDepth + 1);
+
+      node.children.push({ id: treeNodes.length - 1, label });
+
+      bestScore = Math.min(bestScore, childScore);
+      beta = Math.min(beta, bestScore);
+
+      if (beta <= alpha) {
+        break;
+      }
+    }
+    node.score = bestScore;
+    return bestScore;
+  }
+}
+
+/**
+ * Check if the game is in a terminal state.
+ * Returns 'S', 'N', 'draw', or null (game continues).
+ */
+function checkTerminal(g) {
+  if (isGameOver(g)) {
+    const scores = getFinalScores(g);
+    if (scores.south > scores.north) return 'S';
+    if (scores.north > scores.south) return 'N';
+    return 'draw';
+  }
+  return null;
+}
+
+/**
+ * AI picks its best move using minimax, and records all evaluations
+ * for the visualization panels.
+ *
+ * @param {object} g - Current game state
+ * @param {number} depth - Search depth
+ * @returns {object} - Best move {row, index, direction, score}
+ */
+function getAIMove(g, depth) {
+  treeNodes = [];
+  moveEvaluations = [];
+
+  const moves = getValidMoves(g);
+  let bestMove = null;
+  let bestScore = -Infinity;
+
+  for (const move of moves) {
+    const gCopy = cloneGame(g);
+    gCopy.turn = PLAYER2;
+    executeMove(gCopy, move.row, move.index, move.direction);
+    gCopy.turn = PLAYER1;  // After AI moves, it's human's turn
+    gCopy.turnCount++;
+
+    const label = `${move.row}${move.index}${move.direction}`;
+    const score = minimax(gCopy, depth - 1, false, -Infinity, Infinity, label, 1);
+
+    moveEvaluations.push({ move, score, label });
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMove = move;
+    }
+  }
+
+  // Sort evaluations best-first for display
+  moveEvaluations.sort((a, b) => b.score - a.score);
+
+  return { move: bestMove, score: bestScore };
+}
+
+
+// --------------------------------------------------
+// SECTION 7: BOARD RENDERING
+// --------------------------------------------------
+// The board is drawn as SVG circles arranged in two rows.
+// Each pit shows its seed count. Highlights show selected pits
+// and valid moves. Arrows show sowing direction.
+//
+// Unlike Shisima (fixed 9 positions), Giuthi's board size changes
+// with the slider, so we generate everything dynamically.
+
+const PIT_RADIUS = 34;
+const PIT_SPACING = 80;
+const PIT_Y_SOUTH = 170;
+const PIT_Y_NORTH = 70;
+const BOARD_MARGIN = 40;
+
+function renderBoard() {
+  const svg = document.getElementById('board-svg');
+  const n = config.numPits;
+  const boardWidth = n * PIT_SPACING + BOARD_MARGIN * 2;
+  svg.setAttribute('width', boardWidth);
+  svg.setAttribute('viewBox', `0 0 ${boardWidth} 240`);
+
+  const pitsGroup = document.getElementById('board-pits');
+  const seedsGroup = document.getElementById('board-seeds');
+  const highlightsGroup = document.getElementById('board-highlights');
+  while (pitsGroup.firstChild) pitsGroup.removeChild(pitsGroup.firstChild);
+  while (seedsGroup.firstChild) seedsGroup.removeChild(seedsGroup.firstChild);
+  while (highlightsGroup.firstChild) highlightsGroup.removeChild(highlightsGroup.firstChild);
+
+  // Draw North row (AI) — indices go left to right from player's view
+  for (let i = 0; i < n; i++) {
+    const x = BOARD_MARGIN + i * PIT_SPACING + PIT_RADIUS;
+    drawPit(pitsGroup, seedsGroup, x, PIT_Y_NORTH, 'N', i, game.north[i]);
+  }
+
+  // Draw South row (human) — indices go left to right
+  for (let i = 0; i < n; i++) {
+    const x = BOARD_MARGIN + i * PIT_SPACING + PIT_RADIUS;
+    drawPit(pitsGroup, seedsGroup, x, PIT_Y_SOUTH, 'S', i, game.south[i]);
+  }
+
+  // Labels
+  for (let i = 0; i < n; i++) {
+    const x = BOARD_MARGIN + i * PIT_SPACING + PIT_RADIUS;
+    const lblN = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    lblN.setAttribute('x', x);
+    lblN.setAttribute('y', PIT_Y_NORTH - PIT_RADIUS - 5);
+    lblN.setAttribute('class', 'pit-label');
+    lblN.textContent = `N${i}`;
+    pitsGroup.appendChild(lblN);
+
+    const lblS = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    lblS.setAttribute('x', x);
+    lblS.setAttribute('y', PIT_Y_SOUTH + PIT_RADIUS + 15);
+    lblS.setAttribute('class', 'pit-label');
+    lblS.textContent = `S${i}`;
+    pitsGroup.appendChild(lblS);
+  }
+}
+
+/**
+ * Draw a single pit with its seed count.
+ */
+function drawPit(pitsGroup, seedsGroup, x, y, row, index, seedCount) {
+  // Pit circle
+  const pit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  pit.setAttribute('cx', x);
+  pit.setAttribute('cy', y);
+  pit.setAttribute('r', PIT_RADIUS);
+  pit.setAttribute('fill', row === 'S' ? '#1a2a3e' : '#2a1a1e');
+  pit.setAttribute('stroke', row === 'S' ? '#345' : '#534');
+  pit.setAttribute('stroke-width', 2);
+  pit.setAttribute('class', 'pit');
+  pit.setAttribute('data-row', row);
+  pit.setAttribute('data-index', index);
+  pit.style.cursor = 'pointer';
+  pit.style.transition = 'all 0.2s';
+
+  pit.addEventListener('click', function() {
+    handlePitClick(row, index);
+  });
+
+  pitsGroup.appendChild(pit);
+
+  // Seed count text
+  const count = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  count.setAttribute('x', x);
+  count.setAttribute('y', y + 5);
+  count.setAttribute('class', 'seed-count');
+  count.textContent = seedCount;
+  seedsGroup.appendChild(count);
+}
+
+/**
+ * Highlight a pit (for selection or valid move indicator).
+ */
+function highlightPit(row, index, color) {
+  const highlightsGroup = document.getElementById('board-highlights');
+  const x = BOARD_MARGIN + index * PIT_SPACING + PIT_RADIUS;
+  const y = row === 'S' ? PIT_Y_SOUTH : PIT_Y_NORTH;
+
+  const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  ring.setAttribute('cx', x);
+  ring.setAttribute('cy', y);
+  ring.setAttribute('r', PIT_RADIUS + 4);
+  ring.setAttribute('fill', 'none');
+  ring.setAttribute('stroke', color);
+  ring.setAttribute('stroke-width', 3);
+  ring.setAttribute('opacity', '0.7');
+  highlightsGroup.appendChild(ring);
+}
+
+function clearHighlights() {
+  const hg = document.getElementById('board-highlights');
+  while (hg.firstChild) hg.removeChild(hg.firstChild);
+  const ag = document.getElementById('board-arrows');
+  while (ag.firstChild) ag.removeChild(ag.firstChild);
+}
+
+/**
+ * Draw a direction arrow above/below a pit.
+ */
+function drawDirectionArrow(row, index, direction) {
+  const ag = document.getElementById('board-arrows');
+  const x = BOARD_MARGIN + index * PIT_SPACING + PIT_RADIUS;
+  const y = row === 'S' ? PIT_Y_SOUTH : PIT_Y_NORTH;
+  const arrowY = row === 'S' ? y + PIT_RADIUS + 25 : y - PIT_RADIUS - 25;
+
+  const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  arrow.setAttribute('x', x);
+  arrow.setAttribute('y', arrowY);
+  arrow.setAttribute('text-anchor', 'middle');
+  arrow.setAttribute('font-size', '16');
+  arrow.setAttribute('fill', '#e0a040');
+  arrow.textContent = direction === 'CW' ? '→' : '←';
+  ag.appendChild(arrow);
+}
+
+
+// --------------------------------------------------
+// SECTION 8: GAME LOOP — Interaction
+// --------------------------------------------------
+// In Giuthi, clicking a pit selects it. Then the player chooses
+// a direction (CW or CCW). For simplicity, we offer both as buttons
+// or detect via a second click.
+//
+// Flow:
+//   1. Click your pit (must have 2+ seeds) → selects it
+//   2. Choose direction (CW button or CCW button appears)
+//   3. Move executes → animation → check game over → AI's turn
+
+let selectedPit = null;  // {row, index}
+let gameActive = true;
+let animating = false;
+
+function handlePitClick(row, index) {
+  if (!gameActive || game.turn !== PLAYER1 || animating) return;
+
+  // Must be your own pit with 2+ seeds
+  if (row !== 'S') return;
+  if (game.south[index] < 2) {
+    log("That pit has only 1 seed — you need 2+ to play it.");
+    return;
+  }
+
+  // Toggle selection
+  if (selectedPit && selectedPit.index === index) {
+    selectedPit = null;
+    clearHighlights();
+    log("Deselected.");
+    return;
+  }
+
+  selectedPit = { row, index };
+  clearHighlights();
+  highlightPit('S', index, '#e0a040');
+  drawDirectionArrow('S', index, 'CW');
+  drawDirectionArrow('S', index, 'CCW');
+  log(`Selected S${index}. Choose direction: click the pit again for CW, or use the buttons.`);
+
+  // Show direction buttons
+  showDirectionButtons(index);
+}
+
+function showDirectionButtons(index) {
+  // Remove any existing direction buttons
+  const existing = document.getElementById('dir-buttons');
+  if (existing) existing.remove();
+
+  const container = document.createElement('div');
+  container.id = 'dir-buttons';
+  container.className = 'control-row';
+  container.style.marginTop = '6px';
+
+  const cwBtn = document.createElement('button');
+  cwBtn.textContent = '⇒ Sow Clockwise';
+  cwBtn.onclick = function() { executePlayerMove(index, 'CW'); };
+
+  const ccwBtn = document.createElement('button');
+  ccwBtn.textContent = '⇐ Sow Counter-CW';
+  ccwBtn.className = 'secondary';
+  ccwBtn.onclick = function() { executePlayerMove(index, 'CCW'); };
+
+  container.appendChild(cwBtn);
+  container.appendChild(ccwBtn);
+
+  const boardPanel = document.getElementById('board-panel');
+  boardPanel.appendChild(container);
+}
+
+function removeDirectionButtons() {
+  const existing = document.getElementById('dir-buttons');
+  if (existing) existing.remove();
+}
+
+function executePlayerMove(index, direction) {
+  if (!gameActive || animating) return;
+  removeDirectionButtons();
+
+  // Save state for undo
+  history.push(cloneGame(game));
+
+  // Execute the move
+  const result = executeMove(game, 'S', index, direction);
+  selectedPit = null;
+  clearHighlights();
+
+  // Animate then update
+  animateMove(result, function() {
+    log(`You played S${index} ${direction}` + (result.captured > 0 ? ` — captured ${result.captured} seeds!` : ''));
+
+    game.turn = PLAYER2;
+    game.turnCount++;
+    updateUI();
+
+    if (checkGameEnd()) return;
+
+    // AI's turn
+    setTimeout(makeAIMove, 600);
+  });
+}
+
+function makeAIMove() {
+  if (!gameActive) return;
+
+  const depth = config.aiDepth;
+  log("Computer is thinking...");
+
+  // Use setTimeout to let the UI update before the (potentially slow) search
+  setTimeout(function() {
+    const result = getAIMove(game, depth);
+
+    if (!result.move) {
+      // No moves — pass
+      log("Computer has no moves and passes.");
+      game.turn = PLAYER1;
+      updateUI();
+      checkGameEnd();
+      return;
+    }
+
+    const { row, index, direction } = result.move;
+    const moveResult = executeMove(game, row, index, direction);
+
+    animateMove(moveResult, function() {
+      log(`Computer played ${row}${index} ${direction}` + (moveResult.captured > 0 ? ` — captured ${moveResult.captured}!` : ''));
+      log(`AI evaluated ${treeNodes.length} positions, best score: ${result.score}`);
+
+      // Show AI visualization
+      renderMoveList();
+      renderTree();
+
+      game.turn = PLAYER1;
+      game.turnCount++;
+      updateUI();
+      checkGameEnd();
+    });
+  }, 100);
+}
+
+function checkGameEnd() {
+  if (isGameOver(game)) {
+    const scores = getFinalScores(game);
+    gameActive = false;
+    const status = document.getElementById('status');
+    if (scores.south > scores.north) {
+      status.textContent = `You win! ${scores.south} to ${scores.north}`;
+      status.className = 'status-over';
+      log(`Game over! You win ${scores.south} to ${scores.north}.`);
+    } else if (scores.north > scores.south) {
+      status.textContent = `Computer wins ${scores.north} to ${scores.south}`;
+      status.className = 'status-over';
+      log(`Game over! Computer wins ${scores.north} to ${scores.south}.`);
+    } else {
+      status.textContent = `Draw! ${scores.south} to ${scores.north}`;
+      status.className = 'status-over';
+      log(`Game over! It's a draw: ${scores.south} to ${scores.north}.`);
+    }
+    return true;
+  }
+
+  // Check if current player has no moves (must pass)
+  const currentMoves = getValidMoves(game);
+  if (currentMoves.length === 0) {
+    if (game.turn === PLAYER1) {
+      log("You have no legal moves — passing turn.");
+      game.turn = PLAYER2;
+      updateUI();
+      setTimeout(makeAIMove, 500);
+      return true;
+    } else {
+      log("Computer has no legal moves — passing turn.");
+      game.turn = PLAYER1;
+      updateUI();
+      return true;
+    }
+  }
+
+  return false;
+}
+
+
+// --------------------------------------------------
+// SECTION 9: ANIMATION
+// --------------------------------------------------
+// The animation system shows seeds moving pit-to-pit during sowing.
+// Each step in the move result is displayed sequentially with a
+// small delay, so students can see the relay sowing happen.
+
+function animateMove(moveResult, onComplete) {
+  animating = true;
+  const steps = moveResult.steps;
+  let stepIdx = 0;
+
+  // Show animation at ~100ms per step
+  const stepDelay = Math.max(80, Math.min(200, 2000 / steps.length));
+
+  function showStep() {
+    if (stepIdx >= steps.length) {
+      // Animation done — show captures
+      if (moveResult.captureDetails.length > 0) {
+        // Highlight captured pits
+        for (const cap of moveResult.captureDetails) {
+          highlightPit(cap.row, cap.index, '#e04040');
+        }
+        setTimeout(function() {
+          clearHighlights();
+          animating = false;
+          onComplete();
+        }, 600);
+      } else {
+        animating = false;
+        onComplete();
+      }
+      return;
+    }
+
+    // Show current step
+    renderBoard();
+
+    // Highlight the current step's pit
+    const step = steps[stepIdx];
+    highlightPit(step.row, step.index, step.lap % 2 === 0 ? '#40b0e0' : '#e0a040');
+
+    stepIdx++;
+    setTimeout(showStep, stepDelay);
+  }
+
+  showStep();
+}
+
+
+// --------------------------------------------------
+// SECTION 10: AI VISUALIZATION — Move List & Tree
+// --------------------------------------------------
+
+/**
+ * Render the list of AI move evaluations.
+ * Shows each move the AI considered, its score, and whether it was
+ * the best. Students can click a move to see the predicted board.
+ */
+function renderMoveList() {
+  const list = document.getElementById('move-list');
+  while (list.firstChild) list.removeChild(list.firstChild);
+
+  if (moveEvaluations.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.color = '#555';
+    empty.style.fontSize = '0.85em';
+    empty.textContent = 'AI move evaluations will appear here after the AI moves.';
+    list.appendChild(empty);
+    return;
+  }
+
+  const bestScore = moveEvaluations[0].score;
+
+  for (const eval of moveEvaluations) {
+    const entry = document.createElement('div');
+    entry.className = 'move-entry';
+    if (eval.score === bestScore) entry.classList.add('best');
+
+    const label = document.createElement('span');
+    const dirSymbol = eval.move.direction === 'CW' ? '→' : '←';
+    label.textContent = `Pit ${eval.move.row}${eval.move.index} ${dirSymbol}`;
+
+    const score = document.createElement('span');
+    score.className = 'move-score';
+    score.textContent = eval.score > 0 ? `+${eval.score}` : eval.score;
+    if (eval.score === bestScore) score.style.color = '#e0a040';
+    else if (eval.score < 0) score.style.color = '#e04040';
+
+    entry.appendChild(label);
+    entry.appendChild(score);
+
+    entry.onclick = function() {
+      // Simulate this move and show the resulting board
+      const gCopy = cloneGame(game);
+      executeMove(gCopy, eval.move.row, eval.move.index, eval.move.direction);
+      // Temporarily show the simulated board
+      const realGame = game;
+      game = gCopy;
+      renderBoard();
+      log(`Preview: ${eval.label} → score ${eval.score}. Click New Game or continue to restore.`);
+      // Restore after 3 seconds
+      setTimeout(function() {
+        game = realGame;
+        renderBoard();
+      }, 3000);
+    };
+
+    list.appendChild(entry);
+  }
+}
+
+/**
+ * Render the game tree as an SVG diagram.
+ * Each node is a circle. Lines connect parents to children.
+ * The best path is highlighted in gold. Pruned branches are grey.
+ *
+ * This is a simplified tree view — we show the first few levels.
+ */
+function renderTree() {
+  const svg = document.getElementById('tree-svg');
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  if (treeNodes.length === 0) {
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', 10);
+    text.setAttribute('y', 20);
+    text.setAttribute('fill', '#555');
+    text.setAttribute('font-size', '12');
+    text.textContent = 'Game tree will appear here after AI moves.';
+    svg.appendChild(text);
+    return;
+  }
+
+  // Layout: assign x by breadth-first order at each depth, y by depth
+  const maxDepth = Math.min(config.aiDepth, 4);  // Don't draw too deep
+  const nodeWidth = 400;
+  const levelHeight = 60;
+
+  // Group nodes by depth
+  const byDepth = {};
+  for (const node of treeNodes) {
+    if (node.depth > maxDepth) continue;
+    if (!byDepth[node.depth]) byDepth[node.depth] = [];
+    byDepth[node.depth].push(node);
+  }
+
+  // Position nodes
+  const positions = {};
+  for (let d = 0; d <= maxDepth; d++) {
+    const nodes = byDepth[d] || [];
+    const spacing = nodeWidth / Math.max(nodes.length, 1);
+    for (let i = 0; i < nodes.length; i++) {
+      positions[nodes[i].id] = {
+        x: spacing * (i + 0.5),
+        y: 20 + d * levelHeight,
+      };
+    }
+  }
+
+  // Draw edges first (so they're behind nodes)
+  for (const node of treeNodes) {
+    if (node.depth > maxDepth) continue;
+    const pos = positions[node.id];
+    if (!pos) continue;
+
+    for (const child of node.children) {
+      const childPos = positions[child.id];
+      if (!childPos) continue;
+      const childNode = treeNodes[child.id];
+      if (!childNode || childNode.depth > maxDepth) continue;
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', pos.x);
+      line.setAttribute('y1', pos.y);
+      line.setAttribute('x2', childPos.x);
+      line.setAttribute('y2', childPos.y);
+      line.setAttribute('stroke', childNode.pruned ? '#333' : '#445');
+      line.setAttribute('stroke-width', 1);
+      svg.appendChild(line);
+    }
+  }
+
+  // Draw nodes
+  for (const node of treeNodes) {
+    if (node.depth > maxDepth) continue;
+    const pos = positions[node.id];
+    if (!pos) continue;
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', pos.x);
+    circle.setAttribute('cy', pos.y);
+    circle.setAttribute('r', 8);
+    circle.setAttribute('fill', node.pruned ? '#333' : (node.score !== null && node.score > 0 ? '#2a4a2a' : '#4a2a2a'));
+    circle.setAttribute('stroke', '#555');
+    circle.setAttribute('stroke-width', 1);
+
+    // Tooltip with score
+    const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    title.textContent = `${node.label || 'root'} | score: ${node.score !== null ? node.score : '?'}`;
+    circle.appendChild(title);
+
+    svg.appendChild(circle);
+  }
+
+  // Update tree size info
+  document.getElementById('tree-size').textContent = treeNodes.length;
+  const bf = moveEvaluations.length > 0 ? moveEvaluations.length : 4;
+  document.getElementById('branch-factor').textContent = bf;
+}
+
+
+// --------------------------------------------------
+// SECTION 11: UI HELPERS
+// --------------------------------------------------
+
+function updateUI() {
+  // Status
+  const status = document.getElementById('status');
+  if (!gameActive) return;  // Status already set by game end
+  if (game.turn === PLAYER1) {
+    status.textContent = 'Your turn — click a pit with 2+ seeds';
+    status.className = 'status-your-turn';
+    document.getElementById('p1-row').classList.add('active');
+    document.getElementById('p2-row').classList.remove('active');
+  } else {
+    status.textContent = 'Computer is thinking...';
+    status.className = 'status-ai-turn';
+    document.getElementById('p1-row').classList.remove('active');
+    document.getElementById('p2-row').classList.add('active');
+  }
+
+  // Scores
+  document.getElementById('p1-score').textContent = game.capturedSouth;
+  document.getElementById('p2-score').textContent = game.capturedNorth;
+
+  // Board
+  renderBoard();
+}
+
+function log(msg) {
+  const logDiv = document.getElementById('log');
+  const entry = document.createElement('div');
+  entry.textContent = msg;
+  entry.style.marginBottom = '3px';
+  logDiv.insertBefore(entry, logDiv.firstChild);
+  while (logDiv.childNodes.length > 15) {
+    logDiv.removeChild(logDiv.lastChild);
+  }
+}
+
+function newGame() {
+  game = createGame();
+  history = [];
+  selectedPit = null;
+  gameActive = true;
+  animating = false;
+  treeNodes = [];
+  moveEvaluations = [];
+  clearHighlights();
+  removeDirectionButtons();
+  updateUI();
+  renderMoveList();
+  renderTree();
+  document.getElementById('status').className = 'status-your-turn';
+  log(`New game! Board: ${config.numPits} pits, ${config.seedsPerPit} seeds each. You go first.`);
+}
+
+
+// --------------------------------------------------
+// SECTION 12: EVENT LISTENERS & INITIALIZATION
+// --------------------------------------------------
+
+document.getElementById('new-game-btn').addEventListener('click', newGame);
+
+document.getElementById('undo-btn').addEventListener('click', function() {
+  if (history.length > 0) {
+    game = history.pop();
+    gameActive = true;
+    selectedPit = null;
+    clearHighlights();
+    removeDirectionButtons();
+    updateUI();
+    log("Move undone.");
+  } else {
+    log("Nothing to undo.");
+  }
+});
+
+// Board size slider
+document.getElementById('board-size').addEventListener('input', function(e) {
+  config.numPits = parseInt(e.target.value);
+  document.getElementById('size-display').textContent = config.numPits;
+  updateTreeEstimate();
+});
+document.getElementById('board-size').addEventListener('change', newGame);
+
+// Seeds per pit slider
+document.getElementById('seeds-per-pit').addEventListener('input', function(e) {
+  config.seedsPerPit = parseInt(e.target.value);
+  document.getElementById('seeds-display').textContent = config.seedsPerPit;
+});
+document.getElementById('seeds-per-pit').addEventListener('change', newGame);
+
+// AI depth slider
+document.getElementById('ai-depth').addEventListener('input', function(e) {
+  config.aiDepth = parseInt(e.target.value);
+  document.getElementById('depth-display').textContent = config.aiDepth;
+  updateTreeEstimate();
+});
+
+// Heuristic weight sliders
+function bindWeight(id, key) {
+  const slider = document.getElementById('w-' + id);
+  const display = document.getElementById('w-' + id + '-val');
+  slider.addEventListener('input', function(e) {
+    weights[key] = parseInt(e.target.value);
+    display.textContent = weights[key];
+  });
+}
+bindWeight('capture', 'capture');
+bindWeight('position', 'position');
+bindWeight('mobility', 'mobility');
+bindWeight('empty', 'empty');
+
+/**
+ * Update the estimated tree size display.
+ * This helps students understand exponential growth.
+ */
+function updateTreeEstimate() {
+  const bf = config.numPits;  // Rough branching factor
+  const depth = config.aiDepth;
+  let estimate = 1;
+  for (let i = 0; i < depth; i++) {
+    estimate *= Math.max(bf, 2);
+  }
+  document.getElementById('tree-size').textContent = '~' + estimate;
+  document.getElementById('branch-factor').textContent = bf;
+}
+
+// Start the first game
+newGame();
+updateTreeEstimate();
+</script>
+</body>
+</html>
